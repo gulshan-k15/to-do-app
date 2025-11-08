@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>To-Do App (debug)</title>
+    <style>
+        body{font-family:Arial,Helvetica,sans-serif;padding:28px}
+        .controls{display:flex;gap:8px;align-items:center;max-width:760px}
+        input[type="text"]{flex:1;padding:8px;border:1px solid #bbb;border-radius:4px}
+        button{padding:8px 10px}
+        #log{margin-top:14px;font-size:13px;color:#333;white-space:pre-wrap}
+    </style>
+</head>
+<body>
+<h1>To-Do App (debug)</h1>
+
+<div class="controls">
+    <input id="newTask" type="text" placeholder="Add a new task..." />
+    <button id="addBtn">Add</button>
+    <button id="testBackend">Test Backend (PowerShell friendly)</button>
+</div>
+
+<div id="log"></div>
+
+<script>
+    /*
+      Debug-ready frontend.
+      - Logs actions to console and on-screen log.
+      - Shows alerts on error.
+      - Uses robust DOMContentLoaded wiring.
+    */
+
+    const API_BASE = '/api/tasks';
+    const logEl = document.getElementById('log');
+
+    function log(msg){
+        console.log(msg);
+        const time = new Date().toLocaleTimeString();
+        logEl.textContent = `[${time}] ${msg}\n` + logEl.textContent;
+    }
+
+    function showAlert(msg){
+        log('ALERT: ' + msg);
+        alert(msg);
+    }
+
+    /* Wait for DOM ready */
+    document.addEventListener('DOMContentLoaded', () => {
+        log('DOM loaded, wiring events');
+
+        const addBtn = document.getElementById('addBtn');
+        const newTask = document.getElementById('newTask');
+        const testBackend = document.getElementById('testBackend');
+
+        if (!addBtn || !newTask) {
+            showAlert('Required page elements missing (addBtn/newTask)');
+            return;
+        }
+
+        addBtn.addEventListener('click', async () => {
+            log('Add button clicked');
+            await addTask();
+        });
+
+        newTask.addEventListener('keydown', async (e) => {
+            if (e.key === 'Enter') {
+                log('Enter pressed in input');
+                await addTask();
+            }
+        });
+
+        testBackend.addEventListener('click', () => {
+            showAlert('Open PowerShell and run the command shown in the instructions. See console for more.');
+            log('Reminder: run `Invoke-RestMethod -Uri "http://localhost:8080/api/tasks" -Method POST -Headers @{ "Content-Type"="application/json" } -Body ''{\"title\":\"curl test\",\"description\":\"test\"}''` in PowerShell (one line or using back-ticks for multiline).');
+        });
+
+        log('Wiring complete');
+    });
+
+    /* addTask sends POST and prints debug info */
+    async function addTask(){
+        const title = (document.getElementById('newTask').value || '').trim();
+        if (!title) {
+            showAlert('Please enter a task title');
+            return;
+        }
+
+        const payload = { title: title, description: '' };
+        log('Preparing to POST: ' + JSON.stringify(payload));
+
+        try {
+            const res = await fetch(API_BASE, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const text = await res.text().catch(()=>null);
+            let body = text;
+            try { body = JSON.parse(text); } catch(_) { /* non-json body */ }
+
+            log('HTTP status: ' + res.status);
+            log('Response body: ' + (typeof body === 'string' ? body : JSON.stringify(body)));
+
+            if (!res.ok) {
+                // Show server error or validation message
+                const message = (body && (body.message || body.error)) || JSON.stringify(body) || res.statusText;
+                showAlert('Add failed — server responded with ' + res.status + '\\n' + message);
+                return;
+            }
+
+            // success
+            document.getElementById('newTask').value = '';
+            showAlert('Task added successfully (status ' + res.status + ')');
+            log('Task created, calling /api/tasks to refresh list (not implemented in this debug view).');
+        } catch (err) {
+            log('Fetch threw exception: ' + err);
+            showAlert('Network or JavaScript error — see console (F12). Error: ' + err);
+        }
+    }
+</script>
+</body>
+</html>
